@@ -43,6 +43,7 @@ EXAONE은 코드와 별개의 비상업용 모델 라이선스를 사용하며 �
 | Image to WEBP | `IMAGE` 배치를 WEBP로 변환 | `image`, `quality`, `method`, `lossless`, 메타데이터 옵션 | `WEBP` |
 | Send WEBP to Telegram | WEBP를 Telegram Bot API로 전송 | `webp`, `bot_token`, `chat_id`, `caption`, `send_as_document` | 원본 `WEBP`, 응답 문자열 |
 | POST WEBP to Immich | WEBP를 Immich `/api/assets`로 업로드 | `webp`, `api_url`, `api_key`, `device_id` | 원본 `WEBP`, 응답 문자열 |
+| KR 카메라 컨트롤 | 3D 카메라 방위·높이·거리·롤을 시각적으로 조절해 프롬프트 생성 | `pos_x`, `pos_y`, `pos_z`, `roll`, `preset_index` | 카메라 프롬프트 `STRING` |
 
 ## 사용 예시
 
@@ -159,6 +160,12 @@ LoRA Ratio Stacker
         ↓
 Lora Loader (LoraManager)
 ```
+
+### KR 카메라 컨트롤
+
+`KR Tools/카메라 > KR 카메라 컨트롤`에서 추가합니다. 좌드래그로 방위/높이, 우드래그로 3D 미리보기 시점, 휠로 거리, `Shift+휠`로 롤을 조절할 수 있습니다. `preset_index`에 Random Int를 연결하면 저장된 프리셋 목록에서 실행마다 선택할 수 있습니다.
+
+이 노드는 `ComfyUI_bsk_UI`의 카메라 프롬프트 알고리즘과 인터랙션 디자인을 바탕으로 한 `ComfyUI-KR-Camera-Control` 파생 코드이며, 해당 파일(`camera_control.py`, `web/camera_control.js`)은 원 저작자 표기를 유지하고 `AGPL-3.0-or-later` 조건을 따릅니다.
 
 ### Image to WEBP
 
