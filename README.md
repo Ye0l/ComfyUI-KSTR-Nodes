@@ -4,7 +4,20 @@ ComfyUI에서 쓰는 간단한 유틸 노드 모음입니다.
 
 ## 설치
 
-`custom_nodes/ComfyUI-KSTR-Nodes`에 넣고 ComfyUI를 재시작하면 됩니다.
+`custom_nodes/ComfyUI-KSTR-Nodes`에 넣고 의존성을 설치한 뒤 ComfyUI를 재시작하면 됩니다.
+
+```bash
+cd custom_nodes/ComfyUI-KSTR-Nodes
+pip install -r requirements.txt
+```
+
+### KSTR Flow를 쓰던 경우
+
+`KSTR Flow` 노드는 이 저장소로 통합되었습니다. 별도의 `custom_nodes/KSTR-Flow`가 남아 있으면 같은 `KSTRFlow` 노드와 같은 `/kstr-flow/*` 엔드포인트를 양쪽에서 등록하게 되므로 기존 폴더는 지워야 합니다. 노드 ID(`KSTRFlow`)는 그대로라 기존 워크플로우는 그대로 열립니다.
+
+```bash
+rm -rf custom_nodes/KSTR-Flow
+```
 
 ### 로컬 프롬프트 모델 사용
 
@@ -44,6 +57,7 @@ EXAONE은 코드와 별개의 비상업용 모델 라이선스를 사용하며 �
 | Send WEBP to Telegram | WEBP를 Telegram Bot API로 전송 | `webp`, `bot_token`, `chat_id`, `caption`, `send_as_document` | 원본 `WEBP`, 응답 문자열 |
 | POST WEBP to Immich | WEBP를 Immich `/api/assets`로 업로드 | `webp`, `api_url`, `api_key`, `device_id` | 원본 `WEBP`, 응답 문자열 |
 | KR 카메라 컨트롤 | 3D 카메라 방위·높이·거리·롤을 시각적으로 조절해 프롬프트 생성 | `pos_x`, `pos_y`, `pos_z`, `roll`, `preset_index` | 카메라 프롬프트 `STRING` |
+| KSTR Flow | 워크플로우를 파이썬 문법 코드로 작성해 실제 노드 그래프로 확장 | `source`, `global_seed`, `workflow()` 인자로 만들어지는 동적 입력 | `workflow()` 반환값으로 만들어지는 동적 출력 |
 
 ## 사용 예시
 
@@ -227,3 +241,68 @@ is_favorite = false
 ```
 
 각 WEBP는 Immich `assetData`로 업로드되고, `deviceAssetId`, `fileCreatedAt`, `fileModifiedAt`는 노드가 자동으로 채웁니다.
+
+### KSTR Flow
+
+`KSTR / Flow > KSTR Flow`에서 추가합니다. 캔버스에 유틸 노드를 늘어놓는 대신, 워크플로우를 파이썬 문법 코드로 쓰면 실행 시점에 실제 ComfyUI 노드 그래프로 확장됩니다. 노드 안에는 코드 편집기가 들어 있고, 그 위에 컴파일된 그래프 미리보기가 표시됩니다.
+
+```python
+import comfy
+
+
+def workflow(prompt: STRING = "1girl") -> IMAGE:
+    model, clip, vae = comfy.CheckpointLoaderSimple("model.safetensors")
+
+    tags = ["masterpiece", prompt, "solo"]
+    text = ", ".join(tag for tag in tags if tag)
+
+    positive = comfy.CLIPTextEncode(text, clip)
+    negative = comfy.CLIPTextEncode("lowres", clip)
+
+    steps = 28 if len(tags) > 2 else 20
+
+    latent = comfy.KSampler(
+        model=model,
+        seed=seed,
+        steps=steps,
+        cfg=5.5,
+        positive=positive,
+        negative=negative,
+        latent_image=comfy.EmptyLatentImage(1024, 1024, 1),
+    )
+
+    return comfy.VAEDecode(latent, vae)
+```
+
+- `workflow()`의 인자가 노드의 외부 입력 소켓이 되고, 반환값이 외부 출력 소켓이 됩니다. 코드를 고치면 소켓이 따라서 바뀝니다.
+- 설치된 노드 팩은 `import comfy`, `import impactpack`처럼 네임스페이스로 가져옵니다. `Nodes` 버튼(`Ctrl/Cmd+Shift+N`)으로 설치된 노드를 검색해 넣을 수 있습니다.
+- `if` / `for` / `match`, 함수, 리스트·딕트·집합, 컴프리헨션, f-string, `random`·`math` 네임스페이스를 쓸 수 있습니다.
+- `global_seed`와 `seed`는 노드의 시드 위젯 값으로 채워지는 예약어입니다.
+- `SaveImage(...)`처럼 출력 노드는 반환하지 않아도 그래프에 남습니다.
+
+임의의 파이썬을 `exec()`로 실행하지 않습니다. 소스는 파이썬 문법으로 파싱한 뒤 제한된 AST 인터프리터로 평가하며, 파일시스템·서브프로세스·네트워크·임의 모듈·리플렉션·던더 속성·`eval`·`exec`는 노출되지 않습니다. `import`는 KSTR Flow 안전 네임스페이스와 설치된 노드 팩 네임스페이스만 해석합니다.
+
+상단 그래프 미리보기는 편집기와 별개로 `/kstr-flow/preview`에서 계산합니다. 미리보기 계산이 실패해도 코드 편집과 실행은 막지 않으며, 실패 사유는 미리보기 영역에 표시됩니다. 헤더 오른쪽 `↻` 버튼으로 다시 계산할 수 있습니다.
+
+KSTR Flow는 Python 3.10 이상과 V3 스키마(`comfy_api.latest`)를 제공하는 ComfyUI가 필요합니다. 조건이 맞지 않으면 이 노드만 빠지고 나머지 KSTR 노드는 그대로 로드됩니다.
+
+이 기능은 Chaoses-Ib의 ComfyScript에서 갈라져 나온 `KSTR-Flow` 코드이며, MIT 라이선스 고지는 `kstr_flow/LICENSE.txt`에 유지됩니다.
+
+## 개발
+
+파이썬 테스트:
+
+```bash
+pip install pytest
+python -m pytest tests
+```
+
+KSTR Flow 편집기 번들은 저장소에 포함되어 있어 평소에는 빌드가 필요 없습니다. `frontend/src`를 고쳤을 때만 다시 빌드합니다.
+
+```bash
+cd frontend
+npm ci
+npm run build
+```
+
+빌드 결과는 `web/kstr-flow.js`로 나갑니다. 번들을 새로 빌드했다면 브라우저 캐시 때문에 예전 파일이 남을 수 있으므로 ComfyUI를 재시작하고 하드 리프레시(`Ctrl/Cmd+Shift+R`)를 해야 합니다. 미리보기 헤더 오른쪽에 표시되는 빌드 스탬프로 새 번들이 적용됐는지 확인할 수 있습니다.

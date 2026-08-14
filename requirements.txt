@@ -1,2 +1,3 @@
 requests
 piexif
+typing_extensions>=4.8
